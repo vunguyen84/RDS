@@ -1,0 +1,133 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  VPC in us-west-2 spanning three Availability Zones. VPC Name = VPC-<studentID>.
+  Launch this stack in AWS Region us-west-2 (Oregon).
+
+# -----------------------------------------------------------------------------
+# Header
+# Purpose: Create a VPC with three subnets across distinct AZs in us-west-2.
+# Assumptions: IPv4-only; simple subnet layout; no routing/IGW/NAT resources.
+# Notes: CloudFormation templates are region-agnostic; ensure you deploy in us-west-2.
+# -----------------------------------------------------------------------------
+
+Parameters:
+  StudentID:
+    Type: String
+    Default: "nguvud8526"              # Provided ECPI student ID.
+    AllowedPattern: "^[A-Za-z0-9-]+$"  # Alphanumerics and dashes.
+    Description: Unique ECPI student ID used to tag the VPC name (VPC-<studentID>).
+
+  VpcCidr:
+    Type: String
+    Default: "10.0.0.0/16"
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    ConstraintDescription: Must be a valid IPv4 CIDR block (e.g., 10.0.0.0/16).
+    Description: CIDR block for the VPC.
+
+  SubnetACidr:
+    Type: String
+    Default: "10.0.1.0/24"
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    Description: CIDR for Subnet A (AZ index 0).
+
+  SubnetBCidr:
+    Type: String
+    Default: "10.0.2.0/24"
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    Description: CIDR for Subnet B (AZ index 1).
+
+  SubnetCCidr:
+    Type: String
+    Default: "10.0.3.0/24"
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    Description: CIDR for Subnet C (AZ index 2).
+
+Resources:
+  RdsInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      VPCSecurityGroups:
+      - <SECURITY-GROUP-ID>
+      AllocatedStorage: '5'
+      DBInstanceClass: db.t3.micro
+      DBInstanceIdentifier: playground-db
+      Engine: MySQL
+      MasterUsername: Admin
+      MasterUserPassword: CloudAcademy123! 
+  # VPC with DNS features enabled for name resolution.
+  
+  VPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true       # Required for internal DNS resolution.
+      EnableDnsHostnames: true     # Needed for DNS hostnames on instances/LBs.
+      Tags:
+        - Key: Name
+          Value: !Sub "VPC-${StudentID}"  # Format VPC-studentID as requested.
+        - Key: StudentID
+          Value: !Ref StudentID
+
+  # Subnet A in first AZ (index 0). No public IPs auto-assigned.
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: !Ref SubnetACidr
+      MapPublicIpOnLaunch: false   # No internet routes defined in this template.
+      AvailabilityZone: !Select [0, !GetAZs "us-west-2"]  # Explicit us-west-2 AZ set.
+      Tags:
+        - Key: Name
+          Value: !Sub "SubnetA-${StudentID}"
+        - Key: Tier
+          Value: app-a
+
+  # Subnet B in second AZ (index 1).
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: !Ref SubnetBCidr
+      MapPublicIpOnLaunch: false
+      AvailabilityZone: !Select [1, !GetAZs "us-west-2"]
+      Tags:
+        - Key: Name
+          Value: !Sub "SubnetB-${StudentID}"
+        - Key: Tier
+          Value: app-b
+
+  # Subnet C in third AZ (index 2).
+  SubnetC:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VPC
+      CidrBlock: !Ref SubnetCCidr
+      MapPublicIpOnLaunch: false
+      AvailabilityZone: !Select [2, !GetAZs "us-west-2"]
+      Tags:
+        - Key: Name
+          Value: !Sub "SubnetC-${StudentID}"
+        - Key: Tier
+          Value: app-c
+
+Outputs:
+  VpcId:
+    Description: Created VPC ID.
+    Value: !Ref VPC
+
+  DeployedRegion:
+    Description: The AWS region where the stack was launched (should be us-west-2).
+    Value: !Ref "AWS::Region"
+
+  SubnetAId:
+    Description: Subnet A ID (AZ index 0).
+    Value: !Ref SubnetA
+
+  SubnetBId:
+    Description: Subnet B ID (AZ index 1).
+    Value: !Ref SubnetB
+
+  SubnetCId:
+    Description: Subnet C ID (AZ index 2).
+    Value: !Ref SubnetC
+  
